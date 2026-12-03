@@ -1,5 +1,9 @@
 terraform {
   required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 6.0"
+    }
     null = {
       source  = "hashicorp/null"
       version = "3.2.3"
@@ -88,7 +92,7 @@ data "aws_iam_policy_document" "policy" {
       actions = [
         "ssm:GetParameter*"
       ]
-      resources = ["arn:aws:ssm:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:parameter${substr(var.github_token_path, 0, 1) == "/" ? "" : "/"}${var.github_token_path}"]
+      resources = ["arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${substr(var.github_token_path, 0, 1) == "/" ? "" : "/"}${var.github_token_path}"]
     }
   }
 
@@ -157,7 +161,7 @@ resource "null_resource" "push_docker_image" {
   count = var.use_docker && !var.direct_build ? 1 : 0
   provisioner "local-exec" {
     command = <<EOF
-    aws ecr get-login-password --region ${data.aws_region.current.name} | docker login --username AWS --password-stdin ${aws_ecr_repository.lambda_ecr_repo[0].repository_url}
+    aws ecr get-login-password --region ${data.aws_region.current.region} | docker login --username AWS --password-stdin ${aws_ecr_repository.lambda_ecr_repo[0].repository_url}
     docker pull public.ecr.aws/lambda/python:3.12
     docker tag public.ecr.aws/lambda/python:3.12 ${aws_ecr_repository.lambda_ecr_repo[0].repository_url}
     docker push ${aws_ecr_repository.lambda_ecr_repo[0].repository_url}
@@ -181,7 +185,7 @@ resource "null_resource" "docker_build" {
       ecr_repo_url          = aws_ecr_repository.lambda_ecr_repo[0].repository_url
       docker_build_dir      = var.docker_build_dir
       extra_build_args      = join(" ", [for k, v in var.docker_build_args : "--build-arg ${k}=${v}"])
-      aws_region            = data.aws_region.current.name
+      aws_region            = data.aws_region.current.region
       base_image_dockerfile = var.base_image_dockerfile
       base_image_tag        = var.base_image_tag
     })
