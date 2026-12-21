@@ -170,8 +170,12 @@ EOF
 }
 
 
+locals {
+  direct_docker_build = var.use_docker && var.direct_build && var.github_url != ""
+}
+
 resource "null_resource" "docker_build" {
-  count = var.use_docker && var.direct_build && var.github_url != "" ? 1 : 0
+  count = local.direct_docker_build ? 1 : 0
 
   triggers = {
     commit_sha = var.git_commit_sha
@@ -183,6 +187,7 @@ resource "null_resource" "docker_build" {
       git_host              = replace(var.github_url, "https://", "")
       git_commit_sha        = var.git_commit_sha
       ecr_repo_url          = aws_ecr_repository.lambda_ecr_repo[0].repository_url
+      ecr_repo_name         = aws_ecr_repository.lambda_ecr_repo[0].name
       docker_build_dir      = var.docker_build_dir
       extra_build_args      = join(" ", [for k, v in var.docker_build_args : "--build-arg ${k}=${v}"])
       aws_region            = data.aws_region.current.region
@@ -193,4 +198,17 @@ resource "null_resource" "docker_build" {
   }
 
   depends_on = [aws_ecr_repository.lambda_ecr_repo]
+}
+
+# OpenTofu records docker_build as created before its provisioner runs, and taints it
+# only if the provisioner returns an error. An apply killed mid-build therefore leaves
+# state claiming a build whose image was never pushed, and nothing rebuilds it (AI-4727).
+# With no pending docker_build change this is read at plan time and fails the plan when
+# the tag is missing; during a real build it waits for docker_build and is read at apply.
+data "aws_ecr_image" "built" {
+  count           = local.direct_docker_build ? 1 : 0
+  repository_name = aws_ecr_repository.lambda_ecr_repo[0].name
+  image_tag       = var.git_commit_sha
+
+  depends_on = [null_resource.docker_build]
 }
