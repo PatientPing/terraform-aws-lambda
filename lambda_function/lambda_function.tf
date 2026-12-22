@@ -48,7 +48,7 @@ resource "aws_lambda_function" "lambda" {
   handler                        = var.use_docker ? null : var.handler
   runtime                        = var.use_docker ? null : var.runtime
   filename                       = var.use_docker ? null : var.create_empty_function ? "${path.module}/placeholder.zip" : var.filename
-  image_uri                      = var.use_docker ? (var.direct_build && var.github_url != "" ? "${aws_ecr_repository.lambda_ecr_repo[0].repository_url}:${var.git_commit_sha}" : "${aws_ecr_repository.lambda_ecr_repo[0].repository_url}:latest") : null
+  image_uri                      = var.use_docker ? (local.direct_docker_build ? "${aws_ecr_repository.lambda_ecr_repo[0].repository_url}@${data.aws_ecr_image.built[0].image_digest}" : "${aws_ecr_repository.lambda_ecr_repo[0].repository_url}:latest") : null
   timeout                        = var.timeout
   memory_size                    = var.memory_size
   reserved_concurrent_executions = var.reserved_concurrent_executions
